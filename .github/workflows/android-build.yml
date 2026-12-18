@@ -67,6 +67,11 @@ jobs:
           cd android
           ./gradlew assembleDebug bundleRelease --no-daemon
 
+      - name: Show Android signing fingerprints
+        run: |
+          cd android
+          ./gradlew :app:signingReport --no-daemon
+
       - name: Upload Android files
         uses: actions/upload-artifact@v4
         with:
