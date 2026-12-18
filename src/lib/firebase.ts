@@ -1,9 +1,12 @@
+
 import { Capacitor } from '@capacitor/core';
+import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import {
   getAuth,
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithCredential,
   signOut,
   type Auth,
 } from 'firebase/auth';
@@ -26,6 +29,7 @@ function hasValidFirebaseConfig(): boolean {
 export function getFirebaseAuthSafe(): Auth | null {
   if (cachedAuth) return cachedAuth;
   if (!hasValidFirebaseConfig()) return null;
+
   try {
     const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
     cachedAuth = getAuth(app);
@@ -37,33 +41,51 @@ export function getFirebaseAuthSafe(): Auth | null {
 }
 
 export const signInWithGoogle = async () => {
-  if (Capacitor.isNativePlatform()) {
-    throw new Error(
-      'تسجيل الدخول عبر نافذة Google المنبثقة غير مدعوم داخل تطبيق Android مباشرة؛ يرجى تسجيل الدخول بالبريد الإلكتروني أو الهاتف وكلمة المرور.',
-    );
-  }
   const authInstance = getFirebaseAuthSafe();
+
   if (!authInstance) {
     throw new Error('Firebase Auth configuration is unavailable.');
   }
+
+  if (Capacitor.isNativePlatform()) {
+    const result = await FirebaseAuthentication.signInWithGoogle({
+      skipNativeAuth: true,
+    });
+
+    const idToken = result.credential?.idToken;
+
+    if (!idToken) {
+      throw new Error('Google did not return an ID token.');
+    }
+
+    const credential = GoogleAuthProvider.credential(idToken);
+
+    return await signInWithCredential(authInstance, credential);
+  }
+
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
-  return signInWithPopup(authInstance, provider);
+
+  return await signInWithPopup(authInstance, provider);
 };
 
 export const logOutFirebase = async (): Promise<void> => {
   const authInstance = getFirebaseAuthSafe();
-  if (!authInstance) return;
+
   try {
-    await signOut(authInstance);
-  } catch {
-    // ignore signOut failure when offline or uninitialized
+    await signOut(authInstance || undefined);
+    if (Capacitor.isNativePlatform()) {
+      await FirebaseAuthentication.signOut();
+    }
+  } catch (error) {
+    console.warn('Firebase sign out:', error);
   }
 };
 
 export async function getFreshFirebaseIdToken(): Promise<string | null> {
   const authInstance = getFirebaseAuthSafe();
   if (!authInstance) return null;
+
   try {
     await authInstance.authStateReady();
     if (!authInstance.currentUser) return null;
