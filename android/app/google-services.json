@@ -1,0 +1,76 @@
+{
+  "project_info": {
+    "project_number": "880629688673",
+    "project_id": "gen-lang-client-0099771069",
+    "storage_bucket": "gen-lang-client-0099771069.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:880629688673:android:f66a48154f779cb4397d20",
+        "android_client_info": {
+          "package_name": "com.aistudio.carrentpro.vxmqkp"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "880629688673-eqaee38dju0uqtfdirqmoa8jgjcm6oeo.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.carrentpro.vxmqkp",
+            "certificate_hash": "be8dd5058780b7991957163845dd6e3c33a6619b"
+          }
+        },
+        {
+          "client_id": "880629688673-iun3jhni5kb8ndplipo57fcglv3k0rq4.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAjXmGR-7JPoLgf42_jdw1e7KU6H2cW75g"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "880629688673-iun3jhni5kb8ndplipo57fcglv3k0rq4.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:880629688673:android:c675a62840cd7aba397d20",
+        "android_client_info": {
+          "package_name": "iq.gymmanager.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "880629688673-iun3jhni5kb8ndplipo57fcglv3k0rq4.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAjXmGR-7JPoLgf42_jdw1e7KU6H2cW75g"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "880629688673-iun3jhni5kb8ndplipo57fcglv3k0rq4.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
