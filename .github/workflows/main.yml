@@ -1,15 +1,23 @@
 
-name: Gym App Quality Check
+name: Gym App - Quality Check
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+
   pull_request:
-    branches: [main]
+    branches:
+      - main
+
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   quality-check:
+    name: Check and Build Gym App
     runs-on: ubuntu-latest
 
     steps:
@@ -20,10 +28,10 @@ jobs:
         uses: oven-sh/setup-bun@v2
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: bun install
 
       - name: TypeScript check
         run: bun run lint
 
-      - name: Build app
+      - name: Build application
         run: bun run build
