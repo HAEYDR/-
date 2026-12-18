@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" role="img" aria-label="Strength Training">
+  <defs>
+    <linearGradient id="bgStr" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#140c08"/>
+      <stop offset="50%" stop-color="#221712"/>
+      <stop offset="100%" stop-color="#0b111e"/>
+    </linearGradient>
+    <radialGradient id="glowStr" cx="50%" cy="46%" r="58%">
+      <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.34"/>
+      <stop offset="60%" stop-color="#ef4444" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#140c08" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="800" height="600" fill="url(#bgStr)"/>
+  <rect width="800" height="600" fill="url(#glowStr)"/>
+  <g stroke="#f59e0b" stroke-opacity="0.12" stroke-width="1.5">
+    <path d="M120 490 L260 110 M680 490 L540 110"/>
+    <circle cx="400" cy="300" r="210" fill="none"/>
+  </g>
+  <!-- Heavy Olympic Barbell Illustration -->
+  <rect x="130" y="286" width="540" height="28" rx="14" fill="#94a3b8"/>
+  <rect x="130" y="286" width="540" height="9" rx="4" fill="#e2e8f0" fill-opacity="0.55"/>
+  <!-- Left Plates -->
+  <rect x="165" y="175" width="34" height="250" rx="8" fill="#1e293b" stroke="#f59e0b" stroke-width="5"/>
+  <rect x="210" y="145" width="42" height="310" rx="10" fill="#0f172a" stroke="#fbbf24" stroke-width="6"/>
+  <rect x="262" y="210" width="24" height="180" rx="6" fill="#334155" stroke="#f59e0b" stroke-width="4"/>
+  <!-- Right Plates -->
+  <rect x="601" y="175" width="34" height="250" rx="8" fill="#1e293b" stroke="#f59e0b" stroke-width="5"/>
+  <rect x="548" y="145" width="42" height="310" rx="10" fill="#0f172a" stroke="#fbbf24" stroke-width="6"/>
+  <rect x="514" y="210" width="24" height="180" rx="6" fill="#334155" stroke="#f59e0b" stroke-width="4"/>
+  <!-- Center Grip Knurling Accent -->
+  <rect x="330" y="283" width="140" height="34" rx="6" fill="#f59e0b" fill-opacity="0.88"/>
+</svg>

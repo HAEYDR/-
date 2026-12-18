@@ -1,0 +1,10 @@
+{
+  "name": "Remix Gym Manager",
+  "description": "ادارة صالة الرياضة صارت سهلة وبالدينار العراقي كل الي تحتاجة صالتك هنا",
+  "requestFramePermissions": [
+    "camera"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

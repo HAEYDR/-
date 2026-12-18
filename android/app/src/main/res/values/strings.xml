@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Gym Manager Iraq</string>
+    <string name="title_activity_main">Gym Manager Iraq</string>
+    <string name="package_name">iq.gymmanager.app</string>
+    <string name="custom_url_scheme">iq.gymmanager.app</string>
+</resources>
