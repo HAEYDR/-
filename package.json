@@ -1,3 +1,4 @@
+
 {
   "name": "react-example",
   "private": true,
@@ -22,6 +23,7 @@
     "@capacitor/filesystem": "^8.0.0",
     "@capacitor/preferences": "^8.0.0",
     "@capacitor/share": "^8.0.0",
+    "@capacitor-firebase/authentication": "^8.7.0",
     "@google/genai": "^2.4.0",
     "@tailwindcss/vite": "^4.3.3",
     "@types/pg": "^8.23.1",
