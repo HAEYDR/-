@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # 1. Download project source
+      # 1. Checkout project
       - name: Checkout project
         uses: actions/checkout@v4
 
@@ -36,10 +36,11 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      # 4. Setup Android SDK and accept licenses
+      # 4. Setup Android SDK
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         with:
+          packages: 'platform-tools'
           accept-android-sdk-licenses: true
           log-accepted-android-sdk-licenses: false
 
@@ -66,7 +67,7 @@ jobs:
           cd android
           ./gradlew assembleDebug --no-daemon
 
-      # 10. Upload APK to GitHub
+      # 10. Upload APK
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
