@@ -73,7 +73,10 @@ export const logOutFirebase = async (): Promise<void> => {
   const authInstance = getFirebaseAuthSafe();
 
   try {
-    await signOut(authInstance || undefined);
+    if (authInstance) {
+      await signOut(authInstance);
+    }
+
     if (Capacitor.isNativePlatform()) {
       await FirebaseAuthentication.signOut();
     }
