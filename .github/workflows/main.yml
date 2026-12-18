@@ -36,30 +36,37 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      # 4. Install dependencies
+      # 4. Setup Android SDK and accept licenses
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: false
+
+      # 5. Install dependencies
       - name: Install dependencies
         run: bun install
 
-      # 5. TypeScript check
+      # 6. TypeScript check
       - name: TypeScript check
         run: bun run lint
 
-      # 6. Build web application
+      # 7. Build web application
       - name: Build application
         run: bun run build
 
-      # 7. Sync Capacitor Android
+      # 8. Sync Capacitor Android
       - name: Sync Android project
         run: bunx cap sync android
 
-      # 8. Build Android APK
+      # 9. Build Android APK
       - name: Build Android APK
         run: |
           chmod +x android/gradlew
           cd android
           ./gradlew assembleDebug --no-daemon
 
-      # 9. Upload APK to GitHub
+      # 10. Upload APK to GitHub
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
