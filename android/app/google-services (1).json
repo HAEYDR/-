@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "392557886027",
+    "project_id": "top-math-gc43l",
+    "storage_bucket": "top-math-gc43l.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:392557886027:android:bbca938a910a16af3fabce",
+        "android_client_info": {
+          "package_name": "iq.gymmanager.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "392557886027-6q6o8pqlsf38vuqijgomhemts11ufol2.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBQtRCRSYk4TOU1mZ6TuZ6vTpKHnOM6B74"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "392557886027-6q6o8pqlsf38vuqijgomhemts11ufol2.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
