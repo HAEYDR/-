@@ -1,0 +1,152 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* -------------------------------------------------------------------------- */
+/* VIGORA Design System Tokens (60-30-10 Neutral Gray + White + Dark Green)   */
+/* -------------------------------------------------------------------------- */
+
+:root {
+  --bg-canvas: #f6f7f8;
+  --bg-surface: #ffffff;
+  --bg-subtle: #eff1f2;
+  --bg-elevated: #ffffff;
+
+  --border-subtle: #e3e6e8;
+  --border-strong: #c9cfd4;
+
+  --text-primary: #111815;
+  --text-secondary: #434d48;
+  --text-muted: #64706a;
+
+  --accent-primary: #064e3b;
+  --accent-primary-hover: #043d2e;
+  --accent-primary-soft: #ecfdf5;
+  --accent-primary-border: #a7f3d0;
+  --accent-contrast: #ffffff;
+
+  --status-success: #047857;
+  --status-warning: #b45309;
+  --status-danger: #b91c1c;
+
+  --font-display-ar: "Cairo", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font-body-ar: "IBM Plex Sans Arabic", "Cairo", system-ui, sans-serif;
+  --font-display-en: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-body-en: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono-stack: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+
+  color-scheme: light;
+}
+
+.dark {
+  --bg-canvas: #0b100e;
+  --bg-surface: #121916;
+  --bg-subtle: #18211d;
+  --bg-elevated: #151e1a;
+
+  --border-subtle: #232f29;
+  --border-strong: #32423a;
+
+  --text-primary: #f1f5f3;
+  --text-secondary: #c9d4ce;
+  --text-muted: #93a39b;
+
+  --accent-primary: #10b981;
+  --accent-primary-hover: #34d399;
+  --accent-primary-soft: rgba(16, 185, 129, 0.14);
+  --accent-primary-border: rgba(16, 185, 129, 0.34);
+  --accent-contrast: #042118;
+
+  --status-success: #34d399;
+  --status-warning: #fbbf24;
+  --status-danger: #f87171;
+
+  color-scheme: dark;
+}
+
+@layer base {
+  html {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  html[lang="ar"] body {
+    font-family: var(--font-body-ar);
+  }
+
+  html[lang="en"] body {
+    font-family: var(--font-body-en);
+  }
+
+  html[lang="ar"] h1,
+  html[lang="ar"] h2,
+  html[lang="ar"] h3,
+  html[lang="ar"] h4 {
+    font-family: var(--font-display-ar);
+    text-wrap: balance;
+  }
+
+  html[lang="en"] h1,
+  html[lang="en"] h2,
+  html[lang="en"] h3,
+  html[lang="en"] h4 {
+    font-family: var(--font-display-en);
+    text-wrap: balance;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    overflow-x: hidden;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    outline-color: var(--accent-primary);
+  }
+}
+
+.font-mono-tabular {
+  font-family: var(--font-mono-stack);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Capacitor safe-area padding utilities (iOS notch / Android gesture bar) */
+.pt-safe {
+  padding-top: var(--safe-top);
+}
+.pb-safe {
+  padding-bottom: var(--safe-bottom);
+}
+.px-safe {
+  padding-left: var(--safe-left);
+  padding-right: var(--safe-right);
+}
+
+/* Smooth reduced-motion compliance */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

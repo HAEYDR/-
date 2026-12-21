@@ -1,0 +1,70 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // Global default-deny safety net
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isSuperAdmin() {
+      return isVerifiedUser() &&
+        request.auth.token.email is string &&
+        request.auth.token.email.lower() == 'hhmyd6748@gmail.com';
+    }
+
+    function isValidImageUpload() {
+      return request.resource != null &&
+        request.resource.size > 0 &&
+        request.resource.size <= 5 * 1024 * 1024 &&
+        request.resource.contentType.matches('image/(png|jpeg|webp)');
+    }
+
+    // Platform payment method QR codes (readable by signed-in users, managed exclusively by Super Admin)
+    match /payment-methods/{methodId}/{fileName} {
+      allow read: if isSignedIn();
+      allow create, update: if isSuperAdmin() && isValidImageUpload();
+      allow delete: if isSuperAdmin();
+    }
+
+    // Gym owner SaaS subscription payment receipts (private to owner & Super Admin)
+    match /receipts/platform/{gymId}/{ownerUid}/{fileName} {
+      allow read: if isSignedIn() && (
+        isSuperAdmin() ||
+        request.auth.uid == ownerUid
+      );
+      allow create: if isVerifiedUser() &&
+        request.auth.uid == ownerUid &&
+        isValidImageUpload();
+      allow update: if false;
+      allow delete: if isSuperAdmin();
+    }
+
+    // Member subscription payment receipts (private to member, their gym owner, and Super Admin)
+    // Note: Keep Firestore database ID check aligned with the project's named Firestore DB when cross-service lookups are enabled in Firebase Console.
+    match /receipts/members/{gymId}/{memberUid}/{fileName} {
+      allow read: if isSignedIn() && (
+        isSuperAdmin() ||
+        request.auth.uid == memberUid ||
+        (
+          firestore.exists(/databases/ai-studio-gymiraq-f8190599-1d38-41a5-a0ed-5d191c4c1543/documents/gyms/$(gymId)) &&
+          firestore.get(/databases/ai-studio-gymiraq-f8190599-1d38-41a5-a0ed-5d191c4c1543/documents/gyms/$(gymId)).data.ownerId == request.auth.uid
+        )
+      );
+      allow create: if isVerifiedUser() &&
+        request.auth.uid == memberUid &&
+        isValidImageUpload();
+      allow update: if false;
+      allow delete: if isSuperAdmin();
+    }
+  }
+}

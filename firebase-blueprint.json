@@ -1,0 +1,462 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Server-managed allowlist record granting Super Admin platform access.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "grantedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile with strict owner, gym owner, or Super Admin isolation.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "phone": { "type": "string", "maxLength": 24, "pattern": "^$|^[+0-9\\s\\-()]{7,24}$" },
+        "role": { "type": "string", "enum": ["super_admin", "gym_owner", "member"] },
+        "gymId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["active", "suspended"] },
+        "emailVerified": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "status", "emailVerified", "createdAt", "updatedAt"]
+    },
+    "Gym": {
+      "title": "Gym",
+      "description": "Gym tenant master record owned by a single verified gym_owner.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "city": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "address": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 24, "pattern": "^$|^[+0-9\\s\\-()]{7,24}$" },
+        "description": { "type": "string", "maxLength": 500 },
+        "imageUrl": { "type": "string", "maxLength": 400 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "inviteCode": { "type": "string", "minLength": 6, "maxLength": 16, "pattern": "^[A-Z0-9\\-]+$" },
+        "status": { "type": "string", "enum": ["pending", "active", "suspended", "rejected"] },
+        "suspensionSource": { "type": "string", "enum": ["admin", "subscription"] },
+        "suspensionReason": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "city", "ownerId", "inviteCode", "status", "createdAt", "updatedAt"]
+    },
+    "GymMembership": {
+      "title": "GymMembership",
+      "description": "Subcollection linking a Member user or owner-added offline member strictly to one Gym tenant.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gymId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "phone": { "type": "string", "maxLength": 24, "pattern": "^$|^[+0-9\\s\\-()]{7,24}$" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "isOfflineMember": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["pending", "active", "suspended"] },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "gymId", "displayName", "status", "joinedAt", "updatedAt"]
+    },
+    "GymSubscription": {
+      "title": "GymSubscription",
+      "description": "Member subscription record strictly isolated inside a Gym tenant.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gymId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "planName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "cycle": { "type": "string", "enum": ["monthly", "quarterly", "yearly"] },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "enum": ["IQD", "USD"] },
+        "startDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "endDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "status": { "type": "string", "enum": ["active", "expired", "pending", "cancelled", "paused"] },
+        "pausedAt": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "pausedRemainingDays": { "type": "integer", "minimum": 0, "maximum": 3660 },
+        "note": { "type": "string", "maxLength": 300 },
+        "previousSubscriptionId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "gymId", "memberId", "memberName", "planName", "cycle", "amount", "currency", "startDate", "endDate", "status", "createdAt", "updatedAt"]
+    },
+    "GymPayment": {
+      "title": "GymPayment",
+      "description": "Member payment or renewal receipt submission inside a Gym tenant.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gymId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "subscriptionId": { "type": "string", "maxLength": 128 },
+        "planName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "cycle": { "type": "string", "enum": ["monthly", "quarterly", "yearly"] },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "enum": ["IQD", "USD"] },
+        "method": { "type": "string", "pattern": "^[a-z0-9_]{2,40}$" },
+        "methodLabel": { "type": "string", "maxLength": 80 },
+        "reference": { "type": "string", "maxLength": 100 },
+        "note": { "type": "string", "maxLength": 300 },
+        "receiptUrl": { "type": "string", "maxLength": 1200 },
+        "receiptStoragePath": { "type": "string", "maxLength": 240 },
+        "receiptImageDataUrl": { "type": "string", "maxLength": 245000 },
+        "receiptVerified": { "type": "boolean" },
+        "rejectionReason": { "type": "string", "maxLength": 300 },
+        "reviewedByUid": { "type": "string", "maxLength": 128 },
+        "reviewedByName": { "type": "string", "maxLength": 80 },
+        "reviewedAt": { "type": "string", "format": "date-time" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "submittedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "gymId", "memberId", "memberName", "planName", "cycle", "amount", "currency", "method", "status", "submittedByUid", "createdAt", "updatedAt"]
+    },
+    "GymPaymentConfig": {
+      "title": "GymPaymentConfig",
+      "description": "Per-gym payment methods managed exclusively by the gym owner (or Super Admin).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "enum": ["payments"] },
+        "gymId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "qrEnabled": { "type": "boolean" },
+        "qrImageUrl": { "type": "string", "maxLength": 245000 },
+        "qrInstructions": { "type": "string", "maxLength": 400 },
+        "qiCardEnabled": { "type": "boolean" },
+        "qiCardBeneficiary": { "type": "string", "maxLength": 100 },
+        "qiCardNumber": { "type": "string", "maxLength": 60 },
+        "qiCardInstructions": { "type": "string", "maxLength": 400 },
+        "qiCardRequireReceipt": { "type": "boolean" },
+        "cashEnabled": { "type": "boolean" },
+        "cashInstructions": { "type": "string", "maxLength": 400 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "gymId", "qrEnabled", "qiCardEnabled", "qiCardRequireReceipt", "cashEnabled", "updatedByUid", "updatedAt"]
+    },
+    "GymConversation": {
+      "title": "GymConversation",
+      "description": "Private payment inquiry thread strictly isolated between one member and their gym owner.",
+      "type": "object",
+      "properties": {
+        "memberUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gymId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "lastMessageText": { "type": "string", "maxLength": 240 },
+        "lastMessageSenderRole": { "type": "string", "enum": ["super_admin", "gym_owner", "member"] },
+        "lastMessageAt": { "type": "string", "format": "date-time" },
+        "unreadByOwner": { "type": "number" },
+        "unreadByMember": { "type": "number" },
+        "recommendedMethod": { "type": "string", "enum": ["qr", "qi_card", "cash_in_gym"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberUid", "gymId", "memberName", "lastMessageText", "lastMessageSenderRole", "lastMessageAt", "unreadByOwner", "unreadByMember", "createdAt", "updatedAt"]
+    },
+    "GymConversationMessage": {
+      "title": "GymConversationMessage",
+      "description": "Append-only message inside a private member-to-owner payment inquiry thread.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gymId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "senderRole": { "type": "string", "enum": ["super_admin", "gym_owner", "member"] },
+        "body": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "recommendedMethod": { "type": "string", "enum": ["qr", "qi_card", "cash_in_gym"] },
+        "relatedPaymentId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "gymId", "memberUid", "senderUid", "senderName", "senderRole", "body", "createdAt"]
+    },
+    "AttendanceEntry": {
+      "title": "AttendanceEntry",
+      "description": "Gym member check-in log isolated inside a Gym tenant.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gymId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "dateKey": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "checkInTime": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+        "checkOutTime": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+        "recordedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "note": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "gymId", "memberId", "memberName", "dateKey", "checkInTime", "recordedByUid", "createdAt"]
+    },
+    "GymClass": {
+      "title": "GymClass",
+      "description": "Scheduled training class belonging to a single Gym tenant.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gymId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "coach": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "dayOfWeek": { "type": "string", "enum": ["sat", "sun", "mon", "tue", "wed", "thu", "fri"] },
+        "sessionDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "startTime": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+        "endTime": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+        "capacity": { "type": "number" },
+        "enrolledCount": { "type": "number" },
+        "note": { "type": "string", "maxLength": 300 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "gymId", "title", "coach", "dayOfWeek", "startTime", "endTime", "capacity", "active", "createdAt", "updatedAt"]
+    },
+    "GymClassEnrollment": {
+      "title": "GymClassEnrollment",
+      "description": "Member seat reservation record inside a specific gym class.",
+      "type": "object",
+      "properties": {
+        "memberId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gymId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberId", "gymId", "classId", "memberName", "createdAt"]
+    },
+    "GymExpense": {
+      "title": "GymExpense",
+      "description": "Operational expense record strictly isolated for Gym Owner and Super Admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gymId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "category": { "type": "string", "enum": ["rent", "utilities", "salaries", "equipment", "maintenance", "marketing", "other"] },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "enum": ["IQD", "USD"] },
+        "dateKey": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "note": { "type": "string", "maxLength": 300 },
+        "recordedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "gymId", "title", "category", "amount", "currency", "dateKey", "recordedByUid", "createdAt", "updatedAt"]
+    },
+    "GymInvite": {
+      "title": "GymInvite",
+      "description": "Invite lookup document keyed by uppercase invite code so members can join without listing all gyms.",
+      "type": "object",
+      "properties": {
+        "inviteCode": { "type": "string", "minLength": 6, "maxLength": 16, "pattern": "^[A-Z0-9\\-]+$" },
+        "gymId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gymName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "city": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["inviteCode", "gymId", "gymName", "city", "ownerId", "active", "createdAt", "updatedAt"]
+    },
+    "PlatformPaymentConfig": {
+      "title": "PlatformPaymentConfig",
+      "description": "Admin-managed public payment instructions for Qi Card, Zain Cash, QR, and cash.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "enum": ["payments"] },
+        "qiCardLabel": { "type": "string", "maxLength": 80 },
+        "qiCardNumber": { "type": "string", "maxLength": 60 },
+        "zainCashLabel": { "type": "string", "maxLength": 80 },
+        "zainCashNumber": { "type": "string", "maxLength": 60 },
+        "qrLabel": { "type": "string", "maxLength": 80 },
+        "qrValue": { "type": "string", "maxLength": 1200 },
+        "cashInstructions": { "type": "string", "maxLength": 300 },
+        "methods": { "type": "array", "description": "Extensible list of up to 20 independent payment method configurations." },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "updatedAt"]
+    },
+    "PlatformSubscription": {
+      "title": "PlatformSubscription",
+      "description": "Monthly or yearly SaaS subscription assigned by Super Admin to a Gym tenant.",
+      "type": "object",
+      "properties": {
+        "gymId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gymName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "planCycle": { "type": "string", "enum": ["monthly", "yearly"] },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "enum": ["IQD", "USD"] },
+        "startDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "endDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "status": { "type": "string", "enum": ["active", "expired", "pending", "cancelled"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["gymId", "gymName", "ownerId", "planCycle", "amount", "currency", "startDate", "endDate", "status", "updatedAt"]
+    },
+    "PlatformPayment": {
+      "title": "PlatformPayment",
+      "description": "SaaS subscription payment receipt submitted by a Gym Owner for Super Admin review.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gymId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gymName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requesterName": { "type": "string", "maxLength": 80 },
+        "requesterRole": { "type": "string", "enum": ["super_admin", "gym_owner", "member"] },
+        "planCycle": { "type": "string", "enum": ["monthly", "yearly"] },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "enum": ["IQD", "USD"] },
+        "method": { "type": "string", "pattern": "^[a-z0-9_]{2,40}$" },
+        "methodLabel": { "type": "string", "maxLength": 80 },
+        "reference": { "type": "string", "maxLength": 100 },
+        "note": { "type": "string", "maxLength": 300 },
+        "receiptUrl": { "type": "string", "maxLength": 1200 },
+        "receiptStoragePath": { "type": "string", "maxLength": 240 },
+        "receiptImageDataUrl": { "type": "string", "maxLength": 245000 },
+        "rejectionReason": { "type": "string", "maxLength": 300 },
+        "reviewedByUid": { "type": "string", "maxLength": 128 },
+        "reviewedAt": { "type": "string", "format": "date-time" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "gymId", "gymName", "ownerId", "planCycle", "amount", "currency", "method", "status", "createdAt", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Private per-user status notification created when a payment or subscription changes state.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gymId": { "type": "string", "maxLength": 128 },
+        "type": {
+          "type": "string",
+          "enum": ["payment_approved", "payment_rejected", "payment_requested", "payment_message", "subscription_updated", "subscription_expiring", "subscription_expired", "class_created", "class_updated", "class_enrolled", "class_cancelled"]
+        },
+        "titleAr": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "titleEn": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "bodyAr": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "bodyEn": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "read": { "type": "boolean" },
+        "relatedId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "recipientUid", "type", "titleAr", "titleEn", "bodyAr", "bodyEn", "read", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable append-only security and account lifecycle audit event readable only by Super Admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorRole": { "type": "string", "enum": ["super_admin", "gym_owner", "member"] },
+        "action": { "type": "string", "minLength": 2, "maxLength": 80, "pattern": "^[a-z0-9_\\.]+$" },
+        "targetType": {
+          "type": "string",
+          "enum": ["user", "gym", "membership", "invite", "subscription", "payment", "gym_payment_config", "conversation", "attendance", "class", "class_enrollment", "expense", "platform_config", "platform_subscription", "platform_payment"]
+        },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gymId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "actorUid", "actorRole", "action", "targetType", "targetId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Server-managed Super Admin allowlist; client writes are strictly forbidden."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profiles with strict owner, gym owner, or Super Admin isolation."
+    },
+    "/gyms/{gymId}": {
+      "schema": { "$ref": "#/entities/Gym" },
+      "description": "Gym tenant master documents owned by verified gym_owner accounts."
+    },
+    "/gyms/{gymId}/memberships/{memberUid}": {
+      "schema": { "$ref": "#/entities/GymMembership" },
+      "description": "Membership records strictly gated by the parent gym document."
+    },
+    "/gyms/{gymId}/subscriptions/{subscriptionId}": {
+      "schema": { "$ref": "#/entities/GymSubscription" },
+      "description": "Member subscription records isolated per gym."
+    },
+    "/gyms/{gymId}/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/GymPayment" },
+      "description": "Member payment receipts and renewal requests isolated per gym."
+    },
+    "/gyms/{gymId}/attendance/{entryId}": {
+      "schema": { "$ref": "#/entities/AttendanceEntry" },
+      "description": "Gym attendance records readable only by owner, admin, or the specific member."
+    },
+    "/gyms/{gymId}/classes/{classId}": {
+      "schema": { "$ref": "#/entities/GymClass" },
+      "description": "Training class schedule isolated per gym."
+    },
+    "/gyms/{gymId}/classes/{classId}/enrollments/{memberUid}": {
+      "schema": { "$ref": "#/entities/GymClassEnrollment" },
+      "description": "Member seat reservations per training class."
+    },
+    "/gyms/{gymId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/GymExpense" },
+      "description": "Operational expenses isolated exclusively for Gym Owner and Super Admin."
+    },
+    "/gyms/{gymId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/GymPaymentConfig" },
+      "description": "Per-gym payment method settings writable only by the gym owner or Super Admin."
+    },
+    "/gyms/{gymId}/conversations/{memberUid}": {
+      "schema": { "$ref": "#/entities/GymConversation" },
+      "description": "Private member-to-owner payment inquiry thread header."
+    },
+    "/gyms/{gymId}/conversations/{memberUid}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/GymConversationMessage" },
+      "description": "Append-only private messages between a member and their gym owner."
+    },
+    "/gymInvites/{inviteCode}": {
+      "schema": { "$ref": "#/entities/GymInvite" },
+      "description": "Direct single-doc invite lookup codes preventing cross-tenant gym listing."
+    },
+    "/platformConfig/{configId}": {
+      "schema": { "$ref": "#/entities/PlatformPaymentConfig" },
+      "description": "Admin-managed public payment instructions (Qi Card, Zain Cash, QR, cash)."
+    },
+    "/platformSubscriptions/{gymId}": {
+      "schema": { "$ref": "#/entities/PlatformSubscription" },
+      "description": "Platform SaaS subscriptions per gym managed by Super Admin."
+    },
+    "/platformPayments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PlatformPayment" },
+      "description": "Platform SaaS payment receipts submitted by gym owners."
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Private per-user status notifications for payment and subscription updates."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only security audit trail readable exclusively by Super Admin."
+    }
+  }
+}

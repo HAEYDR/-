@@ -1,0 +1,6 @@
+{
+  "name": "Gym Iraq",
+  "description": "منصة SaaS لإدارة الصالات الرياضية في العراق — Gym management SaaS platform for Iraq.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,1256 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Reusable Zero-Trust Primitives
+    // ------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isSuperAdmin() {
+      return isVerifiedUser() && (
+        (request.auth.token.email is string && request.auth.token.email.lower() == 'hhmyd6748@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptionalBool(data, key) {
+      return !(key in data) || data[key] is bool;
+    }
+
+    function isOptionalSafeUrl(data, key, maxLen) {
+      return !(key in data) || (
+        data[key] is string &&
+        data[key].size() <= maxLen &&
+        data[key].matches('^$|^https?://[^\\s]+$')
+      );
+    }
+
+    function isOptionalSafeImageDataUrl(data, key, maxLen) {
+      return !(key in data) || (
+        data[key] is string &&
+        data[key].size() <= maxLen &&
+        data[key].matches('^$|^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$')
+      );
+    }
+
+    function isOptionalSafeQrOrUrl(data, key, maxLen) {
+      return !(key in data) || (
+        data[key] is string &&
+        data[key].size() <= maxLen &&
+        (
+          data[key] == '' ||
+          data[key].matches('^https?://[^\\s]+$') ||
+          data[key].matches('^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$')
+        )
+      );
+    }
+
+    function isValidPhone(data) {
+      return !('phone' in data) || (
+        data.phone is string &&
+        data.phone.size() <= 24 &&
+        data.phone.matches('^$|^[+0-9\\s\\-()]{7,24}$')
+      );
+    }
+
+    function isValidDateKey(val) {
+      return val is string && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidTimeHHMM(val) {
+      return val is string && val.matches('^([01]\\d|2[0-3]):[0-5]\\d$');
+    }
+
+    function isValidAmount(val) {
+      return (val is int || val is float) && val >= 0 && val <= 100000000;
+    }
+
+    function hasGymId(data) {
+      return 'gymId' in data && data.gymId is string && isValidId(data.gymId);
+    }
+
+    function isValidGymOwnerDoc(gymId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/gyms/$(gymId)) &&
+        get(/databases/$(database)/documents/gyms/$(gymId)).data.ownerId == request.auth.uid;
+    }
+
+    function isValidGymOwnerAfter(gymId) {
+      return isSignedIn() &&
+        existsAfter(/databases/$(database)/documents/gyms/$(gymId)) &&
+        getAfter(/databases/$(database)/documents/gyms/$(gymId)).data.ownerId == request.auth.uid;
+    }
+
+    function isGymMemberDoc(gymId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/gyms/$(gymId)/memberships/$(request.auth.uid));
+    }
+
+    function isActiveGymMemberDoc(gymId) {
+      return isGymMemberDoc(gymId) &&
+        get(/databases/$(database)/documents/gyms/$(gymId)/memberships/$(request.auth.uid)).data.status == 'active';
+    }
+
+    function isActiveOrPendingGymMemberDoc(gymId) {
+      return isGymMemberDoc(gymId) &&
+        get(/databases/$(database)/documents/gyms/$(gymId)/memberships/$(request.auth.uid)).data.status in ['pending', 'active'];
+    }
+
+    function getCallerRole() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+
+    function isCallerActive() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active';
+    }
+
+    function callerHasNoGym() {
+      return !('gymId' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data) ||
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.gymId == null;
+    }
+
+    function callerRoleMatchesAfter(expectedRole) {
+      return existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == expectedRole;
+    }
+
+    // ------------------------------------------------------------------
+    // Entity Validation Blueprints (no existing()/diff() inside helpers)
+    // ------------------------------------------------------------------
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'status', 'emailVerified', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'phone', 'role', 'gymId', 'status', 'emailVerified', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid == userId && isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 80 &&
+        isValidPhone(data) &&
+        data.role in ['super_admin', 'gym_owner', 'member'] &&
+        (!('gymId' in data) || data.gymId == null || isValidId(data.gymId)) &&
+        data.status in ['active', 'suspended'] &&
+        data.emailVerified is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGym(data, gymId) {
+      return data.keys().hasAll(['id', 'name', 'city', 'ownerId', 'inviteCode', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'name', 'city', 'address', 'phone', 'description', 'imageUrl', 'ownerId', 'inviteCode', 'status', 'suspensionSource', 'suspensionReason', 'createdAt', 'updatedAt']) &&
+        data.id is string && data.id == gymId && isValidId(data.id) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+        data.city is string && data.city.size() >= 2 && data.city.size() <= 60 &&
+        isOptionalString(data, 'address', 200) &&
+        isOptionalString(data, 'description', 500) &&
+        isOptionalSafeUrl(data, 'imageUrl', 400) &&
+        isValidPhone(data) &&
+        data.ownerId is string && isValidId(data.ownerId) &&
+        data.inviteCode is string && data.inviteCode.size() >= 6 && data.inviteCode.size() <= 16 && data.inviteCode.matches('^[A-Z0-9\\-]+$') &&
+        data.status in ['pending', 'active', 'suspended', 'rejected'] &&
+        (!('suspensionSource' in data) || data.suspensionSource in ['admin', 'subscription']) &&
+        isOptionalString(data, 'suspensionReason', 300) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMembership(data, gymId, memberUid) {
+      return data.keys().hasAll(['userId', 'gymId', 'displayName', 'status', 'joinedAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'gymId', 'displayName', 'phone', 'notes', 'isOfflineMember', 'status', 'joinedAt', 'updatedAt']) &&
+        data.userId is string && data.userId == memberUid && isValidId(data.userId) &&
+        data.gymId is string && data.gymId == gymId && isValidId(data.gymId) &&
+        data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 80 &&
+        isValidPhone(data) &&
+        isOptionalString(data, 'notes', 300) &&
+        isOptionalBool(data, 'isOfflineMember') &&
+        data.status in ['pending', 'active', 'suspended'] &&
+        data.joinedAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGymSubscription(data, gymId, subId) {
+      return data.keys().hasAll(['id', 'gymId', 'memberId', 'memberName', 'planName', 'cycle', 'amount', 'currency', 'startDate', 'endDate', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'gymId', 'memberId', 'memberName', 'planName', 'cycle', 'amount', 'currency', 'startDate', 'endDate', 'status', 'pausedAt', 'pausedRemainingDays', 'note', 'previousSubscriptionId', 'createdAt', 'updatedAt']) &&
+        data.id is string && data.id == subId && isValidId(data.id) &&
+        data.gymId is string && data.gymId == gymId && isValidId(data.gymId) &&
+        data.memberId is string && isValidId(data.memberId) &&
+        data.memberName is string && data.memberName.size() >= 2 && data.memberName.size() <= 80 &&
+        data.planName is string && data.planName.size() >= 2 && data.planName.size() <= 80 &&
+        data.cycle in ['monthly', 'quarterly', 'yearly'] &&
+        isValidAmount(data.amount) &&
+        data.currency in ['IQD', 'USD'] &&
+        isValidDateKey(data.startDate) &&
+        isValidDateKey(data.endDate) &&
+        data.status in ['active', 'expired', 'pending', 'cancelled', 'paused'] &&
+        (!('pausedAt' in data) || isValidDateKey(data.pausedAt)) &&
+        (!('pausedRemainingDays' in data) || (data.pausedRemainingDays is int && data.pausedRemainingDays >= 0 && data.pausedRemainingDays <= 3660)) &&
+        isOptionalString(data, 'note', 300) &&
+        (!('previousSubscriptionId' in data) || isValidId(data.previousSubscriptionId)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGymPayment(data, gymId, paymentId) {
+      return data.keys().hasAll(['id', 'gymId', 'memberId', 'memberName', 'planName', 'cycle', 'amount', 'currency', 'method', 'status', 'submittedByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'gymId', 'memberId', 'memberName', 'subscriptionId', 'planName', 'cycle', 'amount', 'currency', 'method', 'methodLabel', 'reference', 'note', 'receiptUrl', 'receiptStoragePath', 'receiptImageDataUrl', 'receiptVerified', 'rejectionReason', 'reviewedByUid', 'reviewedByName', 'reviewedAt', 'status', 'submittedByUid', 'createdAt', 'updatedAt']) &&
+        data.id is string && data.id == paymentId && isValidId(data.id) &&
+        data.gymId is string && data.gymId == gymId && isValidId(data.gymId) &&
+        data.memberId is string && isValidId(data.memberId) &&
+        data.memberName is string && data.memberName.size() >= 2 && data.memberName.size() <= 80 &&
+        (!('subscriptionId' in data) || isValidId(data.subscriptionId)) &&
+        data.planName is string && data.planName.size() >= 2 && data.planName.size() <= 80 &&
+        data.cycle in ['monthly', 'quarterly', 'yearly'] &&
+        isValidAmount(data.amount) &&
+        data.currency in ['IQD', 'USD'] &&
+        data.method is string && data.method.matches('^[a-z0-9_]{2,40}$') &&
+        isOptionalString(data, 'methodLabel', 80) &&
+        isOptionalString(data, 'reference', 100) &&
+        isOptionalString(data, 'note', 300) &&
+        isOptionalSafeUrl(data, 'receiptUrl', 1200) &&
+        isOptionalString(data, 'receiptStoragePath', 240) &&
+        isOptionalSafeImageDataUrl(data, 'receiptImageDataUrl', 245000) &&
+        isOptionalBool(data, 'receiptVerified') &&
+        isOptionalString(data, 'rejectionReason', 300) &&
+        isOptionalString(data, 'reviewedByUid', 128) &&
+        isOptionalString(data, 'reviewedByName', 80) &&
+        (!('reviewedAt' in data) || data.reviewedAt is timestamp) &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        data.submittedByUid is string && isValidId(data.submittedByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGymPaymentConfig(data, gymId, settingId) {
+      return settingId == 'payments' &&
+        data.keys().hasAll(['id', 'gymId', 'qrEnabled', 'qiCardEnabled', 'qiCardRequireReceipt', 'cashEnabled', 'updatedByUid', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'gymId', 'qrEnabled', 'qrImageUrl', 'qrInstructions', 'qiCardEnabled', 'qiCardBeneficiary', 'qiCardNumber', 'qiCardInstructions', 'qiCardRequireReceipt', 'cashEnabled', 'cashInstructions', 'updatedByUid', 'updatedAt']) &&
+        data.id == 'payments' &&
+        data.gymId is string && data.gymId == gymId && isValidId(data.gymId) &&
+        data.qrEnabled is bool &&
+        isOptionalSafeQrOrUrl(data, 'qrImageUrl', 245000) &&
+        isOptionalString(data, 'qrInstructions', 400) &&
+        data.qiCardEnabled is bool &&
+        isOptionalString(data, 'qiCardBeneficiary', 100) &&
+        isOptionalString(data, 'qiCardNumber', 60) &&
+        isOptionalString(data, 'qiCardInstructions', 400) &&
+        data.qiCardRequireReceipt is bool &&
+        data.cashEnabled is bool &&
+        isOptionalString(data, 'cashInstructions', 400) &&
+        data.updatedByUid is string && isValidId(data.updatedByUid) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGymConversation(data, gymId, memberUid) {
+      return data.keys().hasAll(['memberUid', 'gymId', 'memberName', 'lastMessageText', 'lastMessageSenderRole', 'lastMessageAt', 'unreadByOwner', 'unreadByMember', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['memberUid', 'gymId', 'memberName', 'lastMessageText', 'lastMessageSenderRole', 'lastMessageAt', 'unreadByOwner', 'unreadByMember', 'recommendedMethod', 'createdAt', 'updatedAt']) &&
+        data.memberUid is string && data.memberUid == memberUid && isValidId(data.memberUid) &&
+        data.gymId is string && data.gymId == gymId && isValidId(data.gymId) &&
+        data.memberName is string && data.memberName.size() >= 2 && data.memberName.size() <= 80 &&
+        data.lastMessageText is string && data.lastMessageText.size() <= 240 &&
+        data.lastMessageSenderRole in ['super_admin', 'gym_owner', 'member'] &&
+        data.lastMessageAt is timestamp &&
+        data.unreadByOwner is int && data.unreadByOwner >= 0 && data.unreadByOwner <= 10000 &&
+        data.unreadByMember is int && data.unreadByMember >= 0 && data.unreadByMember <= 10000 &&
+        (!('recommendedMethod' in data) || data.recommendedMethod in ['qr', 'qi_card', 'cash_in_gym']) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGymConversationMessage(data, gymId, memberUid, messageId) {
+      return data.keys().hasAll(['id', 'gymId', 'memberUid', 'senderUid', 'senderName', 'senderRole', 'body', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'gymId', 'memberUid', 'senderUid', 'senderName', 'senderRole', 'body', 'recommendedMethod', 'relatedPaymentId', 'createdAt']) &&
+        data.id is string && data.id == messageId && isValidId(data.id) &&
+        data.gymId is string && data.gymId == gymId && isValidId(data.gymId) &&
+        data.memberUid is string && data.memberUid == memberUid && isValidId(data.memberUid) &&
+        data.senderUid is string && data.senderUid == request.auth.uid && isValidId(data.senderUid) &&
+        data.senderName is string && data.senderName.size() >= 2 && data.senderName.size() <= 80 &&
+        data.senderRole in ['super_admin', 'gym_owner', 'member'] &&
+        data.body is string && data.body.size() >= 1 && data.body.size() <= 1000 &&
+        (!('recommendedMethod' in data) || data.recommendedMethod in ['qr', 'qi_card', 'cash_in_gym']) &&
+        (!('relatedPaymentId' in data) || isValidId(data.relatedPaymentId)) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAttendance(data, gymId, entryId) {
+      return data.keys().hasAll(['id', 'gymId', 'memberId', 'memberName', 'dateKey', 'checkInTime', 'recordedByUid', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'gymId', 'memberId', 'memberName', 'dateKey', 'checkInTime', 'checkOutTime', 'recordedByUid', 'note', 'createdAt']) &&
+        data.id is string && data.id == entryId && isValidId(data.id) &&
+        data.gymId is string && data.gymId == gymId && isValidId(data.gymId) &&
+        data.memberId is string && isValidId(data.memberId) &&
+        data.memberName is string && data.memberName.size() >= 2 && data.memberName.size() <= 80 &&
+        isValidDateKey(data.dateKey) &&
+        isValidTimeHHMM(data.checkInTime) &&
+        (!('checkOutTime' in data) || isValidTimeHHMM(data.checkOutTime)) &&
+        data.recordedByUid is string && isValidId(data.recordedByUid) &&
+        isOptionalString(data, 'note', 200) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidGymClass(data, gymId, classId) {
+      return data.keys().hasAll(['id', 'gymId', 'title', 'coach', 'dayOfWeek', 'startTime', 'endTime', 'capacity', 'active', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'gymId', 'title', 'coach', 'dayOfWeek', 'sessionDate', 'startTime', 'endTime', 'capacity', 'enrolledCount', 'note', 'active', 'createdAt', 'updatedAt']) &&
+        data.id is string && data.id == classId && isValidId(data.id) &&
+        data.gymId is string && data.gymId == gymId && isValidId(data.gymId) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 100 &&
+        data.coach is string && data.coach.size() >= 2 && data.coach.size() <= 80 &&
+        data.dayOfWeek in ['sat', 'sun', 'mon', 'tue', 'wed', 'thu', 'fri'] &&
+        (!('sessionDate' in data) || isValidDateKey(data.sessionDate)) &&
+        isValidTimeHHMM(data.startTime) &&
+        isValidTimeHHMM(data.endTime) &&
+        (data.capacity is int || data.capacity is float) && data.capacity >= 1 && data.capacity <= 500 &&
+        (!('enrolledCount' in data) || (data.enrolledCount is int && data.enrolledCount >= 0 && data.enrolledCount <= 500)) &&
+        isOptionalString(data, 'note', 300) &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidClassEnrollment(data, gymId, classId, memberUid) {
+      return data.keys().hasAll(['memberId', 'gymId', 'classId', 'memberName', 'createdAt']) &&
+        data.keys().hasOnly(['memberId', 'gymId', 'classId', 'memberName', 'createdAt']) &&
+        data.memberId is string && data.memberId == memberUid && isValidId(data.memberId) &&
+        data.gymId is string && data.gymId == gymId && isValidId(data.gymId) &&
+        data.classId is string && data.classId == classId && isValidId(data.classId) &&
+        data.memberName is string && data.memberName.size() >= 2 && data.memberName.size() <= 80 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidGymExpense(data, gymId, expenseId) {
+      return data.keys().hasAll(['id', 'gymId', 'title', 'category', 'amount', 'currency', 'dateKey', 'recordedByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'gymId', 'title', 'category', 'amount', 'currency', 'dateKey', 'note', 'recordedByUid', 'createdAt', 'updatedAt']) &&
+        data.id is string && data.id == expenseId && isValidId(data.id) &&
+        data.gymId is string && data.gymId == gymId && isValidId(data.gymId) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 100 &&
+        data.category in ['rent', 'utilities', 'salaries', 'equipment', 'maintenance', 'marketing', 'other'] &&
+        isValidAmount(data.amount) &&
+        data.currency in ['IQD', 'USD'] &&
+        isValidDateKey(data.dateKey) &&
+        isOptionalString(data, 'note', 300) &&
+        data.recordedByUid is string && isValidId(data.recordedByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGymInvite(data, inviteCode) {
+      return data.keys().hasAll(['inviteCode', 'gymId', 'gymName', 'city', 'ownerId', 'active', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['inviteCode', 'gymId', 'gymName', 'city', 'ownerId', 'active', 'createdAt', 'updatedAt']) &&
+        data.inviteCode is string && data.inviteCode == inviteCode &&
+        data.inviteCode.size() >= 6 && data.inviteCode.size() <= 16 && data.inviteCode.matches('^[A-Z0-9\\-]+$') &&
+        data.gymId is string && isValidId(data.gymId) &&
+        data.gymName is string && data.gymName.size() >= 2 && data.gymName.size() <= 100 &&
+        data.city is string && data.city.size() >= 2 && data.city.size() <= 60 &&
+        data.ownerId is string && isValidId(data.ownerId) &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPlatformPaymentConfig(data, configId) {
+      return configId == 'payments' &&
+        data.keys().hasAll(['id', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'qiCardLabel', 'qiCardNumber', 'zainCashLabel', 'zainCashNumber', 'qrLabel', 'qrValue', 'cashInstructions', 'methods', 'updatedAt']) &&
+        data.id == 'payments' &&
+        isOptionalString(data, 'qiCardLabel', 80) &&
+        isOptionalString(data, 'qiCardNumber', 60) &&
+        isOptionalString(data, 'zainCashLabel', 80) &&
+        isOptionalString(data, 'zainCashNumber', 60) &&
+        isOptionalString(data, 'qrLabel', 80) &&
+        isOptionalString(data, 'qrValue', 1200) &&
+        isOptionalString(data, 'cashInstructions', 300) &&
+        (
+          !('methods' in data) ||
+          (
+            data.methods is list &&
+            data.methods.size() <= 20 &&
+            (data.methods.size() == 0 || data.methods[0] is map)
+          )
+        ) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPlatformSubscription(data, gymId) {
+      return data.keys().hasAll(['gymId', 'gymName', 'ownerId', 'planCycle', 'amount', 'currency', 'startDate', 'endDate', 'status', 'updatedAt']) &&
+        data.keys().hasOnly(['gymId', 'gymName', 'ownerId', 'planCycle', 'amount', 'currency', 'startDate', 'endDate', 'status', 'updatedAt']) &&
+        data.gymId is string && data.gymId == gymId && isValidId(data.gymId) &&
+        data.gymName is string && data.gymName.size() >= 2 && data.gymName.size() <= 100 &&
+        data.ownerId is string && isValidId(data.ownerId) &&
+        data.planCycle in ['monthly', 'yearly'] &&
+        isValidAmount(data.amount) &&
+        data.currency in ['IQD', 'USD'] &&
+        isValidDateKey(data.startDate) &&
+        isValidDateKey(data.endDate) &&
+        data.status in ['active', 'expired', 'pending', 'cancelled'] &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPlatformPayment(data, paymentId) {
+      return data.keys().hasAll(['id', 'gymId', 'gymName', 'ownerId', 'planCycle', 'amount', 'currency', 'method', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'gymId', 'gymName', 'ownerId', 'requesterName', 'requesterRole', 'planCycle', 'amount', 'currency', 'method', 'methodLabel', 'reference', 'note', 'receiptUrl', 'receiptStoragePath', 'receiptImageDataUrl', 'rejectionReason', 'reviewedByUid', 'reviewedAt', 'status', 'createdAt', 'updatedAt']) &&
+        data.id is string && data.id == paymentId && isValidId(data.id) &&
+        data.gymId is string && isValidId(data.gymId) &&
+        data.gymName is string && data.gymName.size() >= 2 && data.gymName.size() <= 100 &&
+        data.ownerId is string && isValidId(data.ownerId) &&
+        isOptionalString(data, 'requesterName', 80) &&
+        (!('requesterRole' in data) || data.requesterRole in ['super_admin', 'gym_owner', 'member']) &&
+        data.planCycle in ['monthly', 'yearly'] &&
+        isValidAmount(data.amount) &&
+        data.currency in ['IQD', 'USD'] &&
+        data.method is string && data.method.matches('^[a-z0-9_]{2,40}$') &&
+        isOptionalString(data, 'methodLabel', 80) &&
+        isOptionalString(data, 'reference', 100) &&
+        isOptionalString(data, 'note', 300) &&
+        isOptionalSafeUrl(data, 'receiptUrl', 1200) &&
+        isOptionalString(data, 'receiptStoragePath', 240) &&
+        isOptionalSafeImageDataUrl(data, 'receiptImageDataUrl', 245000) &&
+        isOptionalString(data, 'rejectionReason', 300) &&
+        isOptionalString(data, 'reviewedByUid', 128) &&
+        (!('reviewedAt' in data) || data.reviewedAt is timestamp) &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data, notifId) {
+      return data.keys().hasAll(['id', 'recipientUid', 'type', 'titleAr', 'titleEn', 'bodyAr', 'bodyEn', 'read', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'recipientUid', 'gymId', 'type', 'titleAr', 'titleEn', 'bodyAr', 'bodyEn', 'read', 'relatedId', 'createdAt']) &&
+        data.id is string && data.id == notifId && isValidId(data.id) &&
+        data.recipientUid is string && isValidId(data.recipientUid) &&
+        (!('gymId' in data) || isValidId(data.gymId)) &&
+        data.type in ['payment_approved', 'payment_rejected', 'payment_requested', 'payment_message', 'subscription_updated', 'subscription_expiring', 'subscription_expired', 'class_created', 'class_updated', 'class_enrolled', 'class_cancelled'] &&
+        data.titleAr is string && data.titleAr.size() >= 1 && data.titleAr.size() <= 120 &&
+        data.titleEn is string && data.titleEn.size() >= 1 && data.titleEn.size() <= 120 &&
+        data.bodyAr is string && data.bodyAr.size() >= 1 && data.bodyAr.size() <= 300 &&
+        data.bodyEn is string && data.bodyEn.size() >= 1 && data.bodyEn.size() <= 300 &&
+        data.read is bool &&
+        isOptionalString(data, 'relatedId', 128) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(data, logId) {
+      return data.keys().hasAll(['id', 'actorUid', 'actorRole', 'action', 'targetType', 'targetId', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'actorUid', 'actorRole', 'action', 'targetType', 'targetId', 'gymId', 'createdAt']) &&
+        data.id is string && data.id == logId && isValidId(data.id) &&
+        data.actorUid is string && data.actorUid == request.auth.uid && isValidId(data.actorUid) &&
+        data.actorRole in ['super_admin', 'gym_owner', 'member'] &&
+        data.action is string && data.action.size() >= 2 && data.action.size() <= 80 && data.action.matches('^[a-z0-9_\\.]+$') &&
+        data.targetType in ['user', 'gym', 'membership', 'invite', 'subscription', 'payment', 'gym_payment_config', 'conversation', 'attendance', 'class', 'class_enrollment', 'expense', 'platform_config', 'platform_subscription', 'platform_payment'] &&
+        data.targetId is string && isValidId(data.targetId) &&
+        (!('gymId' in data) || data.gymId == null || isValidId(data.gymId)) &&
+        data.createdAt is timestamp && data.createdAt == request.time;
+    }
+
+    // ------------------------------------------------------------------
+    // /admins/{adminId} — Server-managed Super Admin allowlist
+    // ------------------------------------------------------------------
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && (request.auth.uid == adminId || isSuperAdmin());
+      allow list: if isSuperAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // /users/{userId} — Strictly isolated private user profiles
+    // ------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (
+        request.auth.uid == userId ||
+        isSuperAdmin() ||
+        (hasGymId(existing()) && isValidGymOwnerDoc(existing().gymId))
+      );
+
+      allow list: if isSignedIn() && (
+        isSuperAdmin() ||
+        (hasGymId(existing()) && isValidGymOwnerDoc(existing().gymId))
+      );
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUserProfile(incoming(), userId) &&
+        request.auth.token.email is string &&
+        incoming().email.lower() == request.auth.token.email.lower() &&
+        incoming().status == 'active' &&
+        incoming().emailVerified == request.auth.token.email_verified &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (!('gymId' in incoming()) || incoming().gymId == null) &&
+        (
+          incoming().role in ['gym_owner', 'member'] ||
+          (incoming().role == 'super_admin' && isSuperAdmin())
+        );
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Tier 1: Super Admin platform controls (cannot suspend a super_admin account)
+          (
+            isSuperAdmin() &&
+            (existing().role != 'super_admin' || incoming().status == 'active') &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'role', 'updatedAt'])
+          ) ||
+          // Tier 2: Account owner updating safe profile fields (cannot escalate role or status)
+          (
+            request.auth.uid == userId &&
+            incoming().role == existing().role &&
+            incoming().status == existing().status &&
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'updatedAt']) ||
+              (
+                incoming().emailVerified == request.auth.token.email_verified &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['emailVerified', 'updatedAt'])
+              ) ||
+              (
+                isVerifiedUser() &&
+                existing().status == 'active' &&
+                existing().role == 'gym_owner' &&
+                (!('gymId' in existing()) || existing().gymId == null) &&
+                hasGymId(incoming()) &&
+                isValidGymOwnerAfter(incoming().gymId) &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['gymId', 'updatedAt'])
+              ) ||
+              (
+                isVerifiedUser() &&
+                existing().status == 'active' &&
+                existing().role == 'member' &&
+                (
+                  (
+                    (!('gymId' in existing()) || existing().gymId == null) &&
+                    hasGymId(incoming()) &&
+                    existsAfter(/databases/$(database)/documents/gyms/$(incoming().gymId)/memberships/$(userId)) &&
+                    incoming().diff(existing()).affectedKeys().hasOnly(['gymId', 'updatedAt'])
+                  ) ||
+                  (
+                    incoming().gymId == null &&
+                    hasGymId(existing()) &&
+                    !existsAfter(/databases/$(database)/documents/gyms/$(existing().gymId)/memberships/$(userId)) &&
+                    incoming().diff(existing()).affectedKeys().hasOnly(['gymId', 'updatedAt'])
+                  )
+                )
+              )
+            )
+          )
+        );
+
+      allow delete: if isSuperAdmin() && isValidId(userId);
+    }
+
+    // ------------------------------------------------------------------
+    // /gyms/{gymId} — Tenant master documents & isolated subcollections
+    // ------------------------------------------------------------------
+    match /gyms/{gymId} {
+      allow get: if isSignedIn() && isValidId(gymId) && (
+        isSuperAdmin() ||
+        existing().ownerId == request.auth.uid ||
+        isGymMemberDoc(gymId)
+      );
+
+      allow list: if isSignedIn() && (
+        isSuperAdmin() ||
+        existing().ownerId == request.auth.uid
+      );
+
+      allow create: if isVerifiedUser() &&
+        isValidId(gymId) &&
+        isValidGym(incoming(), gymId) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          (getCallerRole() == 'gym_owner' && isCallerActive() && callerHasNoGym() && incoming().status == 'pending') ||
+          (isSuperAdmin() && incoming().status in ['pending', 'active'])
+        );
+
+      allow update: if isVerifiedUser() &&
+        isValidId(gymId) &&
+        isValidGym(incoming(), gymId) &&
+        incoming().id == existing().id &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().inviteCode == existing().inviteCode &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'suspensionSource', 'suspensionReason', 'updatedAt'])) ||
+          (
+            existing().ownerId == request.auth.uid &&
+            isCallerActive() &&
+            incoming().status == existing().status &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'city', 'address', 'phone', 'description', 'imageUrl', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isSuperAdmin() && isValidId(gymId);
+
+      // /gyms/{gymId}/memberships/{memberUid}
+      match /memberships/{memberUid} {
+        allow get: if isSignedIn() && isValidId(gymId) && isValidId(memberUid) && (
+          isSuperAdmin() ||
+          isValidGymOwnerDoc(gymId) ||
+          request.auth.uid == memberUid
+        );
+
+        allow list: if isSignedIn() && (
+          isSuperAdmin() ||
+          isValidGymOwnerDoc(gymId)
+        );
+
+        allow create: if isVerifiedUser() &&
+          isValidId(gymId) &&
+          isValidId(memberUid) &&
+          isValidMembership(incoming(), gymId, memberUid) &&
+          exists(/databases/$(database)/documents/gyms/$(gymId)) &&
+          incoming().joinedAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (
+            (
+              request.auth.uid == memberUid &&
+              getCallerRole() == 'member' &&
+              isCallerActive() &&
+              get(/databases/$(database)/documents/gyms/$(gymId)).data.status == 'active' &&
+              incoming().status == 'pending'
+            ) ||
+            (isValidGymOwnerDoc(gymId) && isCallerActive()) ||
+            isSuperAdmin()
+          );
+
+        allow update: if isVerifiedUser() &&
+          isValidId(gymId) &&
+          isValidId(memberUid) &&
+          isValidMembership(incoming(), gymId, memberUid) &&
+          incoming().userId == existing().userId &&
+          incoming().gymId == existing().gymId &&
+          incoming().joinedAt == existing().joinedAt &&
+          incoming().updatedAt == request.time &&
+          (
+            (isSuperAdmin() || (isValidGymOwnerDoc(gymId) && isCallerActive())) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'notes', 'status', 'updatedAt'])
+          );
+
+        allow delete: if isVerifiedUser() &&
+          isValidId(gymId) &&
+          isValidId(memberUid) &&
+          (
+            isSuperAdmin() ||
+            (isValidGymOwnerDoc(gymId) && isCallerActive()) ||
+            (request.auth.uid == memberUid && isCallerActive())
+          );
+      }
+
+      // /gyms/{gymId}/subscriptions/{subId}
+      match /subscriptions/{subId} {
+        allow get: if isSignedIn() && isValidId(gymId) && isValidId(subId) && (
+          isSuperAdmin() ||
+          isValidGymOwnerDoc(gymId) ||
+          existing().memberId == request.auth.uid
+        );
+
+        allow list: if isSignedIn() && (
+          isSuperAdmin() ||
+          isValidGymOwnerDoc(gymId) ||
+          existing().memberId == request.auth.uid
+        );
+
+        allow create: if isVerifiedUser() &&
+          isValidId(gymId) &&
+          isValidId(subId) &&
+          isValidGymSubscription(incoming(), gymId, subId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (isSuperAdmin() || isValidGymOwnerDoc(gymId));
+
+        allow update: if isVerifiedUser() &&
+          isValidId(gymId) &&
+          isValidId(subId) &&
+          isValidGymSubscription(incoming(), gymId, subId) &&
+          incoming().id == existing().id &&
+          incoming().gymId == existing().gymId &&
+          incoming().memberId == existing().memberId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (isSuperAdmin() || isValidGymOwnerDoc(gymId)) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['planName', 'cycle', 'amount', 'currency', 'startDate', 'endDate', 'status', 'pausedAt', 'pausedRemainingDays', 'note', 'previousSubscriptionId', 'memberName', 'updatedAt']);
+
+        allow delete: if isVerifiedUser() &&
+          isValidId(gymId) &&
+          isValidId(subId) &&
+          (isSuperAdmin() || isValidGymOwnerDoc(gymId));
+      }
+
+      // /gyms/{gymId}/payments/{paymentId}
+      match /payments/{paymentId} {
+        allow get: if isSignedIn() && isValidId(gymId) && isValidId(paymentId) && (
+          isSuperAdmin() ||
+          isValidGymOwnerDoc(gymId) ||
+          existing().memberId == request.auth.uid
+        );
+
+        allow list: if isSignedIn() && (
+          isSuperAdmin() ||
+          isValidGymOwnerDoc(gymId) ||
+          existing().memberId == request.auth.uid
+        );
+
+        allow create: if isVerifiedUser() &&
+          isValidId(gymId) &&
+          isValidId(paymentId) &&
+          isValidGymPayment(incoming(), gymId, paymentId) &&
+          incoming().submittedByUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (
+            isSuperAdmin() ||
+            (isValidGymOwnerDoc(gymId) && isCallerActive()) ||
+            (
+              incoming().memberId == request.auth.uid &&
+              isCallerActive() &&
+              incoming().status == 'pending' &&
+              !('reviewedByUid' in incoming()) &&
+              !('reviewedByName' in incoming()) &&
+              !('reviewedAt' in incoming()) &&
+              !('receiptVerified' in incoming()) &&
+              !('rejectionReason' in incoming()) &&
+              isActiveOrPendingGymMemberDoc(gymId) &&
+              (
+                incoming().method == 'cash_in_gym' ||
+                (
+                  'reference' in incoming() &&
+                  incoming().reference is string &&
+                  incoming().reference.size() >= 2 &&
+                  incoming().reference.size() <= 100
+                )
+              )
+            )
+          );
+
+        allow update: if isVerifiedUser() &&
+          isValidId(gymId) &&
+          isValidId(paymentId) &&
+          isValidGymPayment(incoming(), gymId, paymentId) &&
+          existing().status == 'pending' &&
+          incoming().id == existing().id &&
+          incoming().gymId == existing().gymId &&
+          incoming().memberId == existing().memberId &&
+          incoming().submittedByUid == existing().submittedByUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().status in ['approved', 'rejected'] &&
+          (isSuperAdmin() || (isValidGymOwnerDoc(gymId) && isCallerActive())) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'note', 'reference', 'receiptVerified', 'rejectionReason', 'reviewedByUid', 'reviewedByName', 'reviewedAt', 'updatedAt']);
+
+        allow delete: if isVerifiedUser() &&
+          isValidId(gymId) &&
+          isValidId(paymentId) &&
+          (isSuperAdmin() || isValidGymOwnerDoc(gymId));
+      }
+
+      // /gyms/{gymId}/attendance/{entryId}
+      match /attendance/{entryId} {
+        allow get: if isSignedIn() && isValidId(gymId) && isValidId(entryId) && (
+          isSuperAdmin() ||
+          isValidGymOwnerDoc(gymId) ||
+          existing().memberId == request.auth.uid
+        );
+
+        allow list: if isSignedIn() && (
+          isSuperAdmin() ||
+          isValidGymOwnerDoc(gymId) ||
+          existing().memberId == request.auth.uid
+        );
+
+        allow create: if isVerifiedUser() &&
+          isValidId(gymId) &&
+          isValidId(entryId) &&
+          isValidAttendance(incoming(), gymId, entryId) &&
+          incoming().recordedByUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          (isSuperAdmin() || isValidGymOwnerDoc(gymId));
+
+        allow update: if isVerifiedUser() &&
+          isValidId(gymId) &&
+          isValidId(entryId) &&
+          isValidAttendance(incoming(), gymId, entryId) &&
+          incoming().id == existing().id &&
+          incoming().gymId == existing().gymId &&
+          incoming().memberId == existing().memberId &&
+          incoming().dateKey == existing().dateKey &&
+          incoming().checkInTime == existing().checkInTime &&
+          incoming().recordedByUid == existing().recordedByUid &&
+          incoming().createdAt == existing().createdAt &&
+          (isSuperAdmin() || (isValidGymOwnerDoc(gymId) && isCallerActive())) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['checkOutTime', 'note']);
+
+        allow delete: if isVerifiedUser() &&
+          isValidId(gymId) &&
+          isValidId(entryId) &&
+          (isSuperAdmin() || isValidGymOwnerDoc(gymId));
+      }
+
+      // /gyms/{gymId}/classes/{classId}
+      match /classes/{classId} {
+        allow get: if isSignedIn() && isValidId(gymId) && isValidId(classId) && (
+          isSuperAdmin() ||
+          isValidGymOwnerDoc(gymId) ||
+          isGymMemberDoc(gymId)
+        );
+
+        allow list: if isSignedIn() && (
+          isSuperAdmin() ||
+          isValidGymOwnerDoc(gymId) ||
+          isGymMemberDoc(gymId)
+        );
+
+        allow create: if isVerifiedUser() &&
+          isValidId(gymId) &&
+          isValidId(classId) &&
+          isValidGymClass(incoming(), gymId, classId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (isSuperAdmin() || isValidGymOwnerDoc(gymId));
+
+        allow update: if isVerifiedUser() &&
+          isValidId(gymId) &&
+          isValidId(classId) &&
+          isValidGymClass(incoming(), gymId, classId) &&
+          incoming().id == existing().id &&
+          incoming().gymId == existing().gymId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            (
+              (isSuperAdmin() || (isValidGymOwnerDoc(gymId) && isCallerActive())) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['title', 'coach', 'dayOfWeek', 'sessionDate', 'startTime', 'endTime', 'capacity', 'enrolledCount', 'note', 'active', 'updatedAt'])
+            ) ||
+            (
+              isActiveGymMemberDoc(gymId) &&
+              isCallerActive() &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['enrolledCount', 'updatedAt']) &&
+              incoming().enrolledCount is int &&
+              incoming().enrolledCount >= 0 &&
+              incoming().enrolledCount <= existing().capacity &&
+              (
+                (
+                  existing().active == true &&
+                  !exists(/databases/$(database)/documents/gyms/$(gymId)/classes/$(classId)/enrollments/$(request.auth.uid)) &&
+                  existsAfter(/databases/$(database)/documents/gyms/$(gymId)/classes/$(classId)/enrollments/$(request.auth.uid)) &&
+                  (
+                    ('enrolledCount' in existing() && incoming().enrolledCount == existing().enrolledCount + 1) ||
+                    (!('enrolledCount' in existing()) && incoming().enrolledCount == 1)
+                  )
+                ) ||
+                (
+                  exists(/databases/$(database)/documents/gyms/$(gymId)/classes/$(classId)/enrollments/$(request.auth.uid)) &&
+                  !existsAfter(/databases/$(database)/documents/gyms/$(gymId)/classes/$(classId)/enrollments/$(request.auth.uid)) &&
+                  'enrolledCount' in existing() &&
+                  existing().enrolledCount > 0 &&
+                  incoming().enrolledCount == existing().enrolledCount - 1
+                )
+              )
+            )
+          );
+
+        allow delete: if isVerifiedUser() &&
+          isValidId(gymId) &&
+          isValidId(classId) &&
+          (isSuperAdmin() || isValidGymOwnerDoc(gymId));
+
+        // /gyms/{gymId}/classes/{classId}/enrollments/{memberUid}
+        match /enrollments/{memberUid} {
+          allow get: if isSignedIn() && isValidId(gymId) && isValidId(classId) && isValidId(memberUid) && (
+            isSuperAdmin() ||
+            isValidGymOwnerDoc(gymId) ||
+            request.auth.uid == memberUid
+          );
+
+          allow list: if isSignedIn() && (
+            isSuperAdmin() ||
+            isValidGymOwnerDoc(gymId)
+          );
+
+          allow create: if isVerifiedUser() &&
+            isValidId(gymId) &&
+            isValidId(classId) &&
+            isValidId(memberUid) &&
+            isValidClassEnrollment(incoming(), gymId, classId, memberUid) &&
+            incoming().createdAt == request.time &&
+            exists(/databases/$(database)/documents/gyms/$(gymId)/classes/$(classId)) &&
+            (
+              isSuperAdmin() ||
+              (isValidGymOwnerDoc(gymId) && isCallerActive()) ||
+              (
+                request.auth.uid == memberUid &&
+                isActiveGymMemberDoc(gymId) &&
+                isCallerActive() &&
+                get(/databases/$(database)/documents/gyms/$(gymId)/classes/$(classId)).data.active == true
+              )
+            );
+
+          allow delete: if isVerifiedUser() &&
+            isValidId(gymId) &&
+            isValidId(classId) &&
+            isValidId(memberUid) &&
+            (
+              isSuperAdmin() ||
+              (isValidGymOwnerDoc(gymId) && isCallerActive()) ||
+              (request.auth.uid == memberUid && isCallerActive())
+            );
+        }
+      }
+
+      // /gyms/{gymId}/expenses/{expenseId} — Strictly owner & Super Admin only
+      match /expenses/{expenseId} {
+        allow get, list: if isSignedIn() && isValidId(gymId) && (
+          isSuperAdmin() ||
+          isValidGymOwnerDoc(gymId)
+        );
+
+        allow create: if isVerifiedUser() &&
+          isValidId(gymId) &&
+          isValidId(expenseId) &&
+          isValidGymExpense(incoming(), gymId, expenseId) &&
+          incoming().recordedByUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (isSuperAdmin() || (isValidGymOwnerDoc(gymId) && isCallerActive()));
+
+        allow update: if isVerifiedUser() &&
+          isValidId(gymId) &&
+          isValidId(expenseId) &&
+          isValidGymExpense(incoming(), gymId, expenseId) &&
+          incoming().id == existing().id &&
+          incoming().gymId == existing().gymId &&
+          incoming().recordedByUid == existing().recordedByUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (isSuperAdmin() || (isValidGymOwnerDoc(gymId) && isCallerActive())) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'amount', 'currency', 'dateKey', 'note', 'updatedAt']);
+
+        allow delete: if isVerifiedUser() &&
+          isValidId(gymId) &&
+          isValidId(expenseId) &&
+          (isSuperAdmin() || (isValidGymOwnerDoc(gymId) && isCallerActive()));
+      }
+
+      // /gyms/{gymId}/settings/{settingId} — Per-gym payment method settings (owner-only write)
+      match /settings/{settingId} {
+        allow get: if isSignedIn() && isValidId(gymId) && settingId == 'payments' && (
+          isSuperAdmin() ||
+          isValidGymOwnerDoc(gymId) ||
+          isActiveOrPendingGymMemberDoc(gymId)
+        );
+        allow list: if isSignedIn() && isValidId(gymId) && (
+          isSuperAdmin() ||
+          isValidGymOwnerDoc(gymId)
+        );
+        allow create, update: if isVerifiedUser() &&
+          isValidId(gymId) &&
+          settingId == 'payments' &&
+          isValidGymPaymentConfig(incoming(), gymId, settingId) &&
+          incoming().updatedByUid == request.auth.uid &&
+          incoming().updatedAt == request.time &&
+          (isSuperAdmin() || (isValidGymOwnerDoc(gymId) && isCallerActive()));
+        allow delete: if false;
+      }
+
+      // /gyms/{gymId}/conversations/{memberUid} — Private payment inquiry threads
+      match /conversations/{memberUid} {
+        allow get: if isSignedIn() && isValidId(gymId) && isValidId(memberUid) && (
+          isSuperAdmin() ||
+          isValidGymOwnerDoc(gymId) ||
+          (request.auth.uid == memberUid && isGymMemberDoc(gymId))
+        );
+        allow list: if isSignedIn() && isValidId(gymId) && (
+          isSuperAdmin() ||
+          isValidGymOwnerDoc(gymId)
+        );
+        allow create: if isVerifiedUser() &&
+          isValidId(gymId) &&
+          isValidId(memberUid) &&
+          isValidGymConversation(incoming(), gymId, memberUid) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          incoming().lastMessageAt == request.time &&
+          (
+            isSuperAdmin() ||
+            (isValidGymOwnerDoc(gymId) && isCallerActive()) ||
+            (
+              request.auth.uid == memberUid &&
+              isActiveOrPendingGymMemberDoc(gymId) &&
+              isCallerActive() &&
+              incoming().lastMessageSenderRole == 'member' &&
+              !('recommendedMethod' in incoming())
+            )
+          );
+        allow update: if isVerifiedUser() &&
+          isValidId(gymId) &&
+          isValidId(memberUid) &&
+          isValidGymConversation(incoming(), gymId, memberUid) &&
+          incoming().memberUid == existing().memberUid &&
+          incoming().gymId == existing().gymId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isSuperAdmin() ||
+            (
+              isValidGymOwnerDoc(gymId) &&
+              isCallerActive() &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['memberName', 'lastMessageText', 'lastMessageSenderRole', 'lastMessageAt', 'unreadByOwner', 'unreadByMember', 'recommendedMethod', 'updatedAt'])
+            ) ||
+            (
+              request.auth.uid == memberUid &&
+              isActiveOrPendingGymMemberDoc(gymId) &&
+              isCallerActive() &&
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['unreadByMember', 'updatedAt']) ||
+                (
+                  incoming().lastMessageSenderRole == 'member' &&
+                  incoming().lastMessageAt == request.time &&
+                  incoming().diff(existing()).affectedKeys().hasOnly(['memberName', 'lastMessageText', 'lastMessageSenderRole', 'lastMessageAt', 'unreadByOwner', 'unreadByMember', 'updatedAt'])
+                )
+              )
+            )
+          );
+        allow delete: if false;
+
+        // /gyms/{gymId}/conversations/{memberUid}/messages/{messageId}
+        match /messages/{messageId} {
+          allow get, list: if isSignedIn() && isValidId(gymId) && isValidId(memberUid) && (
+            isSuperAdmin() ||
+            isValidGymOwnerDoc(gymId) ||
+            (request.auth.uid == memberUid && isGymMemberDoc(gymId))
+          );
+          allow create: if isVerifiedUser() &&
+            isValidId(gymId) &&
+            isValidId(memberUid) &&
+            isValidId(messageId) &&
+            isValidGymConversationMessage(incoming(), gymId, memberUid, messageId) &&
+            incoming().createdAt == request.time &&
+            (
+              (isSuperAdmin() && incoming().senderRole == 'super_admin') ||
+              (isValidGymOwnerDoc(gymId) && isCallerActive() && incoming().senderRole == 'gym_owner') ||
+              (
+                request.auth.uid == memberUid &&
+                isActiveOrPendingGymMemberDoc(gymId) &&
+                isCallerActive() &&
+                incoming().senderRole == 'member' &&
+                !('recommendedMethod' in incoming())
+              )
+            );
+          allow update, delete: if false;
+        }
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // /gymInvites/{inviteCode} — Direct single-code invite resolution
+    // ------------------------------------------------------------------
+    match /gymInvites/{inviteCode} {
+      allow get: if isSignedIn() && isValidId(inviteCode);
+
+      allow list: if isSignedIn() && (
+        isSuperAdmin() ||
+        existing().ownerId == request.auth.uid
+      );
+
+      allow create: if isVerifiedUser() &&
+        isValidId(inviteCode) &&
+        isValidGymInvite(incoming(), inviteCode) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isSuperAdmin() ||
+          (isValidGymOwnerAfter(incoming().gymId) && isCallerActive() && incoming().active == false)
+        );
+
+      allow update: if isVerifiedUser() &&
+        isValidId(inviteCode) &&
+        isValidGymInvite(incoming(), inviteCode) &&
+        incoming().inviteCode == existing().inviteCode &&
+        incoming().gymId == existing().gymId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['active', 'gymName', 'city', 'updatedAt'])) ||
+          (
+            existing().ownerId == request.auth.uid &&
+            isCallerActive() &&
+            incoming().active == existing().active &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['gymName', 'city', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isVerifiedUser() &&
+        isValidId(inviteCode) &&
+        (isSuperAdmin() || (existing().ownerId == request.auth.uid && isCallerActive()));
+    }
+
+    // ------------------------------------------------------------------
+    // /platformConfig/{configId} — Admin-managed Qi Card / Zain Cash / QR info
+    // ------------------------------------------------------------------
+    match /platformConfig/{configId} {
+      allow get: if isSignedIn() && configId == 'payments' && (
+        isSuperAdmin() ||
+        getCallerRole() == 'gym_owner'
+      );
+      allow list: if isSuperAdmin();
+      allow create, update: if isSuperAdmin() &&
+        isValidPlatformPaymentConfig(incoming(), configId) &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // /platformSubscriptions/{gymId} — Gym SaaS plan billing (Super Admin managed)
+    // ------------------------------------------------------------------
+    match /platformSubscriptions/{gymId} {
+      allow get: if isSignedIn() && isValidId(gymId) && (
+        isSuperAdmin() ||
+        isValidGymOwnerDoc(gymId)
+      );
+      allow list: if isSuperAdmin();
+      allow create, update: if isSuperAdmin() &&
+        isValidId(gymId) &&
+        isValidPlatformSubscription(incoming(), gymId) &&
+        incoming().updatedAt == request.time;
+      allow delete: if isSuperAdmin() && isValidId(gymId);
+    }
+
+    // ------------------------------------------------------------------
+    // /platformPayments/{paymentId} — Gym owner SaaS payment receipts
+    // ------------------------------------------------------------------
+    match /platformPayments/{paymentId} {
+      allow get: if isSignedIn() && isValidId(paymentId) && (
+        isSuperAdmin() ||
+        existing().ownerId == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isSuperAdmin() ||
+        existing().ownerId == request.auth.uid
+      );
+      allow create: if isVerifiedUser() &&
+        isValidId(paymentId) &&
+        isValidPlatformPayment(incoming(), paymentId) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().currency == 'IQD' &&
+        (
+          (incoming().planCycle == 'monthly' && incoming().amount == 25000) ||
+          (incoming().planCycle == 'yearly' && incoming().amount == 250000)
+        ) &&
+        'reference' in incoming() &&
+        incoming().reference is string &&
+        incoming().reference.size() >= 2 &&
+        incoming().reference.size() <= 100 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isValidGymOwnerDoc(incoming().gymId) &&
+        isCallerActive();
+      allow update: if isSuperAdmin() &&
+        isValidId(paymentId) &&
+        isValidPlatformPayment(incoming(), paymentId) &&
+        existing().status == 'pending' &&
+        incoming().id == existing().id &&
+        incoming().gymId == existing().gymId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().status in ['approved', 'rejected'] &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'note', 'rejectionReason', 'reviewedByUid', 'reviewedAt', 'updatedAt']);
+      allow delete: if isSuperAdmin() && isValidId(paymentId);
+    }
+
+    // ------------------------------------------------------------------
+    // /notifications/{notifId} — Private per-user status notifications
+    // ------------------------------------------------------------------
+    match /notifications/{notifId} {
+      allow get: if isSignedIn() && isValidId(notifId) && (
+        isSuperAdmin() ||
+        existing().recipientUid == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isSuperAdmin() ||
+        existing().recipientUid == request.auth.uid
+      );
+      allow create: if isVerifiedUser() &&
+        isValidId(notifId) &&
+        isValidNotification(incoming(), notifId) &&
+        incoming().read == false &&
+        incoming().createdAt == request.time &&
+        (
+          isSuperAdmin() ||
+          getCallerRole() == 'gym_owner' ||
+          (
+            getCallerRole() == 'member' &&
+            isCallerActive() &&
+            incoming().recipientUid == request.auth.uid &&
+            incoming().type in ['class_enrolled', 'class_cancelled']
+          ) ||
+          (
+            getCallerRole() == 'member' &&
+            isCallerActive() &&
+            hasGymId(incoming()) &&
+            isActiveOrPendingGymMemberDoc(incoming().gymId) &&
+            incoming().recipientUid == get(/databases/$(database)/documents/gyms/$(incoming().gymId)).data.ownerId &&
+            incoming().type in ['payment_requested', 'payment_message']
+          )
+        );
+      allow update: if isSignedIn() &&
+        isValidId(notifId) &&
+        isValidNotification(incoming(), notifId) &&
+        existing().recipientUid == request.auth.uid &&
+        incoming().recipientUid == existing().recipientUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if isSignedIn() && isValidId(notifId) && (
+        isSuperAdmin() ||
+        existing().recipientUid == request.auth.uid
+      );
+    }
+
+    // ------------------------------------------------------------------
+    // /auditLogs/{logId} — Immutable append-only security logs
+    // ------------------------------------------------------------------
+    match /auditLogs/{logId} {
+      allow get, list: if isSuperAdmin();
+      allow create: if isSignedIn() &&
+        isValidId(logId) &&
+        isValidAuditLog(incoming(), logId) &&
+        (
+          (incoming().actorRole == 'super_admin' && isSuperAdmin()) ||
+          (incoming().actorRole in ['gym_owner', 'member'] && callerRoleMatchesAfter(incoming().actorRole))
+        );
+      allow update, delete: if false;
+    }
+  }
+}
