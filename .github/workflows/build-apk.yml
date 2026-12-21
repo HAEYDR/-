@@ -41,6 +41,15 @@ jobs:
           ./gradlew assembleDebug --stacktrace --info | grep -E "error:|FAILURE:|Caused by:|compileDebugJavaWithJavac" -A 5 || true
           ./gradlew assembleDebug
 
+      - name: Print Debug Keystore SHA fingerprints
+        run: |
+          KEYSTORE="$HOME/.android/debug.keystore"
+          if [ -f "$KEYSTORE" ]; then
+            keytool -list -v -keystore "$KEYSTORE" -alias androiddebugkey -storepass android -keypass android | grep -E "SHA1:|SHA256:"
+          else
+            echo "debug.keystore not found"
+          fi
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
