@@ -30,7 +30,7 @@ jobs:
       - name: Install Capacitor & Sync Android
         run: |
           rm -rf android
-          npm install @capacitor/core@latest @capacitor/cli@latest @capacitor/android@latest --legacy-peer-deps
+          npm install @capacitor/core@latest @capacitor/cli@latest @capacitor/android@latest @capacitor-firebase/authentication@latest --legacy-peer-deps
           npx cap add android
           npx cap sync android
 
