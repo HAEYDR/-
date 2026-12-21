@@ -93,8 +93,16 @@ export function LoginPage() {
       navigate(getDefaultRouteForRole(profile.role));
     } catch (error) {
       const key = mapFirebaseAuthError(error);
+      const rawCode =
+        typeof error === 'object' && error !== null && 'code' in error
+          ? String((error as { code?: unknown }).code)
+          : '';
+      const rawMsg =
+        error instanceof Error ? error.message : String(error ?? '');
       if (key !== 'popup_closed') {
-        setFormError(t.auth.errors[key]);
+        setFormError(
+          `${t.auth.errors[key]}${rawCode || rawMsg ? ` [${rawCode || rawMsg}]` : ''}`
+        );
       }
     } finally {
       setBusy(null);
