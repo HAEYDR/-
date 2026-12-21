@@ -30,11 +30,15 @@ jobs:
       - name: Build Web App
         run: npm run build
 
-      - name: Sync Android
+      - name: Sync Android & Verify Plugin
         run: |
           rm -rf android
           npx cap add android
           npx cap sync android
+          echo "--- Checking capacitor.settings.gradle ---"
+          cat android/capacitor.settings.gradle || true
+          echo "--- Checking MainActivity ---"
+          find android/app/src -name "MainActivity.*" -exec head -n 60 {} + || true
 
       - name: Add google-services.json
         env:
