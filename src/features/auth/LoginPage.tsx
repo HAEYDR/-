@@ -18,6 +18,31 @@ import {
 } from '../../core/validation/auth';
 import { AuthLayout } from './AuthLayout';
 
+function formatErrorDetails(error: unknown): string {
+  if (error instanceof Error) {
+    const code =
+      'code' in error && (error as { code?: unknown }).code !== undefined
+        ? String((error as { code?: unknown }).code)
+        : '';
+    return code ? `${code}: ${error.message}` : error.message || error.name;
+  }
+  if (typeof error === 'object' && error !== null) {
+    try {
+      const json = JSON.stringify(error);
+      if (json && json !== '{}') return json;
+    } catch {
+      // ignore
+    }
+    const keys = Object.getOwnPropertyNames(error);
+    if (keys.length > 0) {
+      return keys
+        .map((k) => `${k}=${String((error as Record<string, unknown>)[k])}`)
+        .join(', ');
+    }
+  }
+  return String(error);
+}
+
 export function LoginPage() {
   const { t, dir, navigate } = useApp();
   const { authReady, profileLoading, profile, needsRoleOnboarding, setProfile, refreshProfile } =
@@ -93,16 +118,9 @@ export function LoginPage() {
       navigate(getDefaultRouteForRole(profile.role));
     } catch (error) {
       const key = mapFirebaseAuthError(error);
-      const rawCode =
-        typeof error === 'object' && error !== null && 'code' in error
-          ? String((error as { code?: unknown }).code)
-          : '';
-      const rawMsg =
-        error instanceof Error ? error.message : String(error ?? '');
+      const details = formatErrorDetails(error);
       if (key !== 'popup_closed') {
-        setFormError(
-          `${t.auth.errors[key]}${rawCode || rawMsg ? ` [${rawCode || rawMsg}]` : ''}`
-        );
+        setFormError(`${t.auth.errors[key]} [${details}]`);
       }
     } finally {
       setBusy(null);
@@ -126,7 +144,7 @@ export function LoginPage() {
       {formError ? (
         <div
           role="alert"
-          className="rounded-xl border border-red-300/80 bg-red-50/90 p-3.5 text-xs font-medium leading-relaxed text-red-800 dark:border-red-500/30 dark:bg-red-950/35 dark:text-red-300"
+          className="rounded-xl border border-red-300/80 bg-red-50/90 p-3.5 text-xs font-medium leading-relaxed text-red-800 dark:border-red-500/30 dark:bg-red-950/35 dark:text-red-300 break-all"
         >
           {formError}
         </div>
