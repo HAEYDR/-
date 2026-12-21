@@ -1,10 +1,12 @@
 import {
   EmailAuthProvider,
+  GoogleAuthProvider,
   createUserWithEmailAndPassword,
   reauthenticateWithCredential,
   reload,
   sendEmailVerification,
   sendPasswordResetEmail,
+  signInWithCredential,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
@@ -12,6 +14,8 @@ import {
   updateProfile,
   type User,
 } from 'firebase/auth';
+import { Capacitor } from '@capacitor/core';
+import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import {
   collection,
   doc,
@@ -212,7 +216,6 @@ async function ensureUserProfileInternal(
       emailVerified: firebaseUser.emailVerified,
     };
   } catch (error) {
-    // If another tab or listener created the profile concurrently, read and return it.
     try {
       const createdByRace = await getDoc(userRef);
       if (createdByRace.exists()) {
@@ -280,7 +283,6 @@ export async function signInWithEmailAccount(
       return syncProfileEmailVerified(credential.user, profile);
     }
 
-    // If the signed-in account is the verified platform owner email, create their Super Admin profile safely
     if (isSuperAdminEmail(credential.user.email, credential.user.emailVerified)) {
       return ensureUserProfile(credential.user, {
         requestedRole: 'member',
@@ -296,10 +298,25 @@ export async function signInWithGoogleAccount(
   requestedRole: SelfRegistrationRole = 'member'
 ): Promise<UserProfileRecord> {
   return runTrackedAuthFlow(async () => {
-    const credential = await signInWithPopup(auth, googleProvider);
-    return ensureUserProfile(credential.user, {
+    let firebaseUser: User;
+
+    if (Capacitor.isNativePlatform()) {
+      const result = await FirebaseAuthentication.signInWithGoogle();
+      const idToken = result.credential?.idToken;
+      if (!idToken) {
+        throw new AppError('Google ID token was not returned.', 'UNEXPECTED_ERROR');
+      }
+      const credential = GoogleAuthProvider.credential(idToken);
+      const userCredential = await signInWithCredential(auth, credential);
+      firebaseUser = userCredential.user;
+    } else {
+      const credential = await signInWithPopup(auth, googleProvider);
+      firebaseUser = credential.user;
+    }
+
+    return ensureUserProfile(firebaseUser, {
       requestedRole,
-      displayName: credential.user.displayName ?? undefined,
+      displayName: firebaseUser.displayName ?? undefined,
     });
   });
 }
