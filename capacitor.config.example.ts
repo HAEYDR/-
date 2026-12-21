@@ -1,14 +1,9 @@
-/**
- * Capacitor configuration blueprint for future Android (APK) and iOS builds.
- * When Capacitor packages are installed in a later phase, rename this file to
- * `capacitor.config.ts` and import `type { CapacitorConfig } from '@capacitor/cli'`.
- */
+import type { CapacitorConfig } from '@capacitor/cli';
 
-export const capacitorConfigBlueprint = {
+const config: CapacitorConfig = {
   appId: 'iq.gymiraq.app',
   appName: 'VIGORA',
   webDir: 'dist',
-  bundledWebRuntime: false,
   server: {
     androidScheme: 'https',
     iosScheme: 'https',
@@ -22,5 +17,11 @@ export const capacitorConfigBlueprint = {
     StatusBar: {
       style: 'DEFAULT',
     },
+    FirebaseAuthentication: {
+      skipNativeAuth: false,
+      providers: ['google.com'],
+    },
   },
-} as const;
+};
+
+export default config;
