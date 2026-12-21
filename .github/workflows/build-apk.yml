@@ -29,15 +29,17 @@ jobs:
 
       - name: Install Capacitor & Sync Android
         run: |
-          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 --legacy-peer-deps
-          npx cap add android || true
+          rm -rf android
+          npm install @capacitor/core@latest @capacitor/cli@latest @capacitor/android@latest --legacy-peer-deps
+          npx cap add android
           npx cap sync android
 
       - name: Build APK
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --stacktrace
+          ./gradlew assembleDebug --stacktrace --info | grep -E "error:|FAILURE:|Caused by:|compileDebugJavaWithJavac" -A 5 || true
+          ./gradlew assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
