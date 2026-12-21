@@ -24,13 +24,15 @@ jobs:
       - name: Install dependencies
         run: npm install --legacy-peer-deps
 
+      - name: Install Capacitor packages
+        run: npm install @capacitor/core@latest @capacitor/cli@latest @capacitor/android@latest @capacitor-firebase/authentication@latest --no-save --legacy-peer-deps
+
       - name: Build Web App
         run: npm run build
 
-      - name: Install Capacitor & Sync Android
+      - name: Sync Android
         run: |
           rm -rf android
-          npm install @capacitor/core@latest @capacitor/cli@latest @capacitor/android@latest @capacitor-firebase/authentication@latest --legacy-peer-deps
           npx cap add android
           npx cap sync android
 
