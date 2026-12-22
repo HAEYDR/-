@@ -25,7 +25,7 @@ jobs:
         run: npm install --legacy-peer-deps
 
       - name: Install Capacitor packages
-        run: npm install @capacitor/core@latest @capacitor/cli@latest @capacitor/android@latest @capacitor-firebase/authentication@latest --legacy-peer-deps
+        run: npm install @capacitor/core@latest @capacitor/cli@latest @capacitor/android@latest @capacitor/firebase-authentication@latest --legacy-peer-deps
 
       - name: Build Web App
         run: npm run build
@@ -37,6 +37,8 @@ jobs:
           npx cap sync android
           echo "--- Checking capacitor.settings.gradle ---"
           cat android/capacitor.settings.gradle || true
+          echo "--- Checking assets capacitor.config.json ---"
+          cat android/app/src/main/assets/capacitor.config.json || true
 
       - name: Add google-services.json
         env:
