@@ -17,6 +17,10 @@ const config: CapacitorConfig = {
     StatusBar: {
       style: 'DEFAULT',
     },
+    FirebaseAuthentication: {
+      skipNativeAuth: false,
+      providers: ['google.com'],
+    },
   },
 };
 
